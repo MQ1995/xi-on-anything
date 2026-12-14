@@ -36,6 +36,7 @@
 #endif
 
 #include "build.h"
+#include "frame.h"
 #include "../runtime/portable/winapi/d3d8.h"
 #include "gfx.h"
 /* -DGFX_QUEUE: characters' buffers and draws use the render queue */
@@ -3623,6 +3624,77 @@ static void self_shadow(uint32_t model)
 }
 #endif
 
+#if defined(XI_GFX_NULL) && FFXI_GEOMETRY_LAYOUT == 1 && \
+	defined(FFXI_CHARS_B_PRIMS)
+#define HAVE_NULL_MESH 1
+/*
+ * The null device never reads skinned vertices. The game still uses
+ * the model's skin flag for the next pose and its primitive count to
+ * decide which actors to draw in a crowd.
+ */
+static int mesh_draw_null(Guest *g)
+{
+	uint32_t handle = rd32(g->ecx + 8);
+	uint32_t mgr = rd32(FFXI_SCENE_RES_MGR + RD);
+	uint32_t model = rt_arg(g, 1);
+	uint32_t prims = FFXI_CHARS_B_PRIMS + RD;
+	uint32_t res, buf, cmd, n, count = 0, list = 0, strip = 0;
+	struct char_op local[64], *ops;
+	uint8_t env, dbt, cls8;
+	int hidden = 0, mirror;
+
+	if (!mgr || !handle || !model || rd32(FFXI_GEOMETRY_CALLBACK + RD) ||
+	    d3d8_disint_capturing(rd32(FFXI_SCENE_PALETTE + RD)))
+		return 0;
+	res = guest_thiscall(FFXI_SCENE_RES_GET + RD, mgr, 1, &handle);
+	if (!res)
+		return 0;
+	buf = rd32(res + 0x5e);
+	cmd = rd32(res + 0x36);
+	mirror = rd8(res + 0x34) & 1;
+	if (!buf || !cmd || !rd8(buf + 0x68) || !rd32(buf + 0x40) ||
+	    !rd32(buf + 0x4c) || !rd32(buf + 0x44) || !rd32(buf + 0x48) ||
+	    (mirror && (!rd32(buf + 0x50) || !rd32(buf + 0x54))))
+		return 0;
+	if (!char_plan_compile(cmd, local, 64, &ops, &n, &env, &dbt))
+		return 0;
+	/* Let the game resolve each texture on first use. */
+	for (uint32_t i = 0; i < n; ++i) {
+		if (ops[i].kind == CHAR_OP_TEX && !ops[i].tex_done) {
+			if (ops != local)
+				free(ops);
+			return 0;
+		}
+	}
+	hide_set(model, rd8(res + 0x33));
+	cls8 = rd8(buf + 0x69);
+	for (uint32_t i = 0; i < n; ++i) {
+		const struct char_op *op = &ops[i];
+
+		if (op->kind == CHAR_OP_MAT) {
+			uint32_t cls = (cls8 && op->cls8) ? 8 : op->cls;
+
+			hidden = rd8(model + 0xa8 + cls);
+		} else if (op->kind == CHAR_OP_DRAW) {
+			if (!hidden)
+				count += op->b;
+			if (op->prim == GFX_TRIANGLELIST)
+				list += op->nidx;
+			else
+				strip += op->nidx;
+		}
+	}
+	if (ops != local)
+		free(ops);
+	wr32(prims, rd32(prims) + count * (1 + mirror));
+	wr8(model + 0xb8, 1);
+	wr32(rt_arg(g, 4), list);
+	wr32(rt_arg(g, 5), strip);
+	rt_return(g, 0, 0x18);
+	return 1;
+}
+#endif
+
 #ifdef FFXI_WII
 static void mesh_draw_body(Guest *g);
 
@@ -3680,6 +3752,11 @@ static void mesh_draw_body(Guest *g)
 #else
 static void mesh_draw(Guest *g)
 {
+#ifdef HAVE_NULL_MESH
+	if (frame_sim.active && !gfx_profiling && !g_chars_off &&
+	    mesh_draw_null(g))
+		return;
+#endif
 	if ((!g_on && !g_chars_only) || g_flushing || g_chars_off) {
 		RT_NEXT(mesh_draw, mesh_draw, g);
 #endif
