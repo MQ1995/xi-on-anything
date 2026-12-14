@@ -961,6 +961,19 @@ static void pick_vp_load(uint32_t mgr)
 uint32_t scene_zone_pick(uint32_t inst, uint32_t model, uint32_t lights,
 			 int moving)
 {
+#ifdef XI_GFX_NULL
+	/*
+	 * The game advances animated and morphing models during the draw.
+	 * For static scenery the walk can stop at the model pick.
+	 */
+	if (frame_sim.active && !gfx_profiling && model && inst &&
+	    !rd32(model + MODEL_ANIM)) {
+		uint32_t kind = rd32(model + MODEL_KIND);
+
+		if (kind == 0 || kind == 1 || kind == 3)
+			return 0;
+	}
+#endif
 	if (!g_on || !model || !inst)
 		return model;
 	if (g_pick_batch != g_batch_no) {
