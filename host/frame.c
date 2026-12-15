@@ -202,8 +202,8 @@ static struct {
 
 /*
  * Waits until when on the game's thread. It drops the guest lock like the
- * game's Sleep, so the network runs. It sleeps to within 2 ms, then spins
- * the rest. Returns the clock after it; *woke is the clock after the sleep.
+ * game's Sleep, so the network runs. Returns the clock after the wait.
+ * *woke is the clock after the sleep, before the final spin.
  */
 static uint64_t wait_until(uint64_t when, uint64_t now, uint64_t *woke)
 {
@@ -212,10 +212,22 @@ static uint64_t wait_until(uint64_t when, uint64_t now, uint64_t *woke)
 	gfx_cpu_enter(GFX_CPU_PACE);
 	if (held)
 		gt_unlock();
+#ifdef XI_GFX_NULL
+	/*
+	 * At 300 frames a second the display's 2 ms spin can cost most
+	 * of a core. Leave only the usual Linux timer slack and wakeup.
+	 */
+	now = rt_monotonic_ns();
+	if (when > now + 60000ull) {
+		plat_sleep_us((uint32_t)((when - now - 60000ull) / 1000));
+		now = rt_monotonic_ns();
+	}
+#else
 	while (when > now + 2000000ull) {
 		plat_sleep_ms((uint32_t)((when - now) / 1000000ull) - 1);
 		now = rt_monotonic_ns();
 	}
+#endif
 	*woke = now;
 	while ((now = rt_monotonic_ns()) < when)
 		plat_pause();
