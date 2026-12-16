@@ -173,6 +173,7 @@
 #include "mathfast.h"
 #include "uifast.h"
 #include "uipkt.h"
+#include "itemlist.h"
 #ifdef FFXI_WII
 #include "wii_wide.h"
 #include "fastsqrt.h"
@@ -3283,6 +3284,7 @@ int main(int argc, char **argv)
 	ftol_setup();
 	uifast_setup();
 	uipkt_setup();
+	itemlist_setup();
 	envfast_setup();
 #ifdef FFXI_WII
 	gxzone_setup();

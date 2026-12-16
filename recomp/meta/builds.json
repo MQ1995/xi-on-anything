@@ -1913,7 +1913,19 @@
         "frame_view_get": "0x10021b70",
         "frame_view_dev": "0x1045781c",
         "frame_view_set": "0x1000bd50",
-        "frame_view_keep": "0x100150d0"
+        "frame_view_keep": "0x100150d0",
+        "list_clip": "0x101f7cd0",
+        "list_resize": "0x1011ba30",
+        "game_new": "0x103131fb",
+        "button_ctor": "0x1011ad60",
+        "button_resource": "0x1011aee0",
+        "button_locate": "0x1011af60",
+        "button_shape": "0x1011b090",
+        "list_add_tail": "0x10127910",
+        "item_ctrl_list": "0x1066490c",
+        "item_info": "0x105793bc",
+        "item_ctrl_move": "0x10664624",
+        "ui_windows": "0x106229f0"
       },
       "hooks": {
         "nameplate_scale": "0x100863d6",
@@ -2017,7 +2029,11 @@
         "dxt_encode_rgb": "0x102f42ab",
         "dxt_encode_bc2": "0x102f4dc4",
         "tex_normal_map": "0x1001e0a0",
-        "d3dx_load_surface": "0x102d3e98"
+        "d3dx_load_surface": "0x102d3e98",
+        "list_init": "0x101f7ec0",
+        "list_set_line": "0x101f7d20",
+        "list_reposition": "0x1011a5a0",
+        "list_jump": "0x1011c6b0"
       },
       "modern": {
         "mgr": "0x106229f0",

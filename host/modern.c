@@ -63,6 +63,7 @@
 #include "gwin.h"
 #include "../runtime/portable/winapi/k32.h"
 #include "modern.h"
+#include "itemlist.h"
 #include "addons/host.h"
 #ifdef FFXI_MOBILE
 #include "display_fit.h"
@@ -721,6 +722,8 @@ static float get(const Row *r)
 		return g_hide >> atoi(r->key + 5) & 1 ? 0.0f : 1.0f;
 	if (!strcmp(r->key, "@addon_scale"))
 		return g_addon_px;
+	if (!strcmp(r->key, "@list_rows"))
+		return (float)itemlist_rows();
 	if (!strcmp(r->key, "@cmd_ctrl"))
 		return (float)user32_cmd_as_ctrl();
 	if (!strcmp(r->key, "@hires_glyphs"))
@@ -818,6 +821,9 @@ static void set(const Row *r, float v)
 		hide_apply();
 	} else if (!strcmp(r->key, "@addon_scale")) {
 		g_addon_px = v;
+		g_host_touched = 1;
+	} else if (!strcmp(r->key, "@list_rows")) {
+		itemlist_set_rows((int)v);
 		g_host_touched = 1;
 	} else if (!strcmp(r->key, "@cmd_ctrl")) {
 		user32_set_cmd_as_ctrl(v != 0.0f);
@@ -1685,6 +1691,18 @@ static const Row INTERFACE_ROWS[] = {
 	  0,
 	  0,
 	  "Alter Ego Points in the main menu's Status." },
+#ifdef ITEMLIST
+	HEADER_ROW("Menus: Item Lists"),
+	{ "Rows",
+	  "@list_rows",
+	  CHOICE,
+	  5,
+	  { "10", "15", "20", "25", "30" },
+	  { 10, 15, 20, 25, 30 },
+	  0,
+	  0,
+	  "The rows the Items list and the Mog House's lists show, from the next time one opens." },
+#endif
 	HEADER_ROW("Text"),
 	{ "High Res Glyphs",
 	  "@hires_glyphs",
@@ -1880,6 +1898,7 @@ static void save(void)
 				(double)g_ui_aspect, g_hide);
 			if (g_own_shadows >= 0)
 				fprintf(f, "game_shadows=%d\n", g_own_shadows);
+			fprintf(f, "item_rows=%d\n", itemlist_rows());
 			fprintf(f, "cmd_ctrl=%d\n", user32_cmd_as_ctrl());
 			fprintf(f, "hires_glyphs=%d\n", d3d8_hires_glyphs());
 			fprintf(f, "addon_scale=%g\n", (double)g_addon_px);
@@ -5957,6 +5976,8 @@ void modern_init(const ModernSetup *setup)
 	    sscanf(buf, "%fx%f", &sx, &sy) == 2 && sx >= 0.25f && sx <= 4.0f &&
 	    sy >= 0.25f && sy <= 4.0f)
 		*setup->nameplate_sx = sx, *setup->nameplate_sy = sy;
+	if (cfg_value(path, "item_rows", buf, sizeof(buf)))
+		itemlist_set_rows(atoi(buf));
 	if (cfg_value(path, "cmd_ctrl", buf, sizeof buf))
 		user32_set_cmd_as_ctrl(atoi(buf) != 0);
 	/* FFXI_HIRES_GLYPHS=0 wins over the file, for a run */
