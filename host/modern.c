@@ -62,6 +62,7 @@
 #include "gthread.h"
 #include "gwin.h"
 #include "../runtime/portable/winapi/k32.h"
+#include "mapbox.h"
 #include "modern.h"
 #include "addons/host.h"
 #ifdef FFXI_MOBILE
@@ -686,6 +687,24 @@ static void quality_fill(void)
 		gfx_fx_default(TUNING_KEYS[i], tuning(q, i));
 }
 
+static int map_box_on(void)
+{
+	int on;
+	float x, y, size;
+
+	mapbox_get(&on, &x, &y, &size);
+	return on;
+}
+
+static void map_box_set(int on)
+{
+	int was;
+	float x, y, size;
+
+	mapbox_get(&was, &x, &y, &size);
+	mapbox_set(on, x, y, size);
+}
+
 static float get(const Row *r)
 {
 	if (pmap_ctl(r->key) >= 0)
@@ -721,6 +740,8 @@ static float get(const Row *r)
 		return g_hide >> atoi(r->key + 5) & 1 ? 0.0f : 1.0f;
 	if (!strcmp(r->key, "@addon_scale"))
 		return g_addon_px;
+	if (!strcmp(r->key, "@map_box"))
+		return (float)map_box_on();
 	if (!strcmp(r->key, "@cmd_ctrl"))
 		return (float)user32_cmd_as_ctrl();
 	if (!strcmp(r->key, "@hires_glyphs"))
@@ -734,6 +755,13 @@ static float get(const Row *r)
 }
 
 static void save_display(void);
+
+/* The map's box moved or sized with the mouse: kept at once. */
+static void map_placed(void)
+{
+	g_host_touched = 1;
+	save();
+}
 
 /* Sets a scene setting and keeps it to write to the settings file (save_fx). */
 static void fx_put(const char *key, float v)
@@ -818,6 +846,9 @@ static void set(const Row *r, float v)
 		hide_apply();
 	} else if (!strcmp(r->key, "@addon_scale")) {
 		g_addon_px = v;
+		g_host_touched = 1;
+	} else if (!strcmp(r->key, "@map_box")) {
+		map_box_set(v != 0.0f);
 		g_host_touched = 1;
 	} else if (!strcmp(r->key, "@cmd_ctrl")) {
 		user32_set_cmd_as_ctrl(v != 0.0f);
@@ -958,6 +989,18 @@ static const Row DISPLAY_ROWS[] = {
 	  0,
 	  0,
 	  "The frame rate, in the screen's top left corner." },
+#endif
+#ifdef MAPBOX
+	HEADER_ROW("Map"),
+	{ "Map",
+	  "@map_box",
+	  CHOICE,
+	  2,
+	  { "Full Screen", "Box" },
+	  { 0, 1 },
+	  0,
+	  0,
+	  "Box: the map over the world; you walk with it open. Shift+drag moves the box, Shift+wheel sizes it." },
 #endif
 };
 
@@ -1862,6 +1905,16 @@ static void save_display(void)
 			g_mode, g_win_w, g_win_h, g_menu_w, g_menu_h, g_bg);
 }
 
+static void map_write(FILE *f)
+{
+	int on;
+	float x, y, size;
+
+	mapbox_get(&on, &x, &y, &size);
+	fprintf(f, "map_window=%d,%g,%g,%g\n", on, (double)x, (double)y,
+		(double)size);
+}
+
 static void save(void)
 {
 	/* keys put without a touch (quality_fill) wait for the next save */
@@ -1880,6 +1933,7 @@ static void save(void)
 				(double)g_ui_aspect, g_hide);
 			if (g_own_shadows >= 0)
 				fprintf(f, "game_shadows=%d\n", g_own_shadows);
+			map_write(f);
 			fprintf(f, "cmd_ctrl=%d\n", user32_cmd_as_ctrl());
 			fprintf(f, "hires_glyphs=%d\n", d3d8_hires_glyphs());
 			fprintf(f, "addon_scale=%g\n", (double)g_addon_px);
@@ -1921,6 +1975,17 @@ static const char *cfg_value(const char *path, const char *key, char *buf,
 		}
 	fclose(f);
 	return found;
+}
+
+static void map_read(const char *path)
+{
+	char buf[64];
+	int on;
+	float x, y, size;
+
+	if (cfg_value(path, "map_window", buf, sizeof(buf)) &&
+	    sscanf(buf, "%d,%f,%f,%f", &on, &x, &y, &size) == 4)
+		mapbox_set(on, x, y, size);
 }
 
 /* modern.cfg's UI Scale in data_dir, or 0 if the player picked none. */
@@ -5893,6 +5958,7 @@ void modern_frame(void)
 
 void modern_init(const ModernSetup *setup)
 {
+	mapbox_placed = map_placed;
 	g_setup = *setup;
 	d3d8_set_after_present(display_apply);
 	user32_resize_hook = window_resized;
@@ -5957,6 +6023,7 @@ void modern_init(const ModernSetup *setup)
 	    sscanf(buf, "%fx%f", &sx, &sy) == 2 && sx >= 0.25f && sx <= 4.0f &&
 	    sy >= 0.25f && sy <= 4.0f)
 		*setup->nameplate_sx = sx, *setup->nameplate_sy = sy;
+	map_read(path);
 	if (cfg_value(path, "cmd_ctrl", buf, sizeof buf))
 		user32_set_cmd_as_ctrl(atoi(buf) != 0);
 	/* FFXI_HIRES_GLYPHS=0 wins over the file, for a run */

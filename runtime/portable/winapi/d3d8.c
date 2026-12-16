@@ -8993,6 +8993,50 @@ static void ui_squeeze(GfxDraw *d, uint32_t first, uint32_t n, uint32_t up_data,
 		ui_mark((a + b * lo) / W, (a + b * hi) / W, ylo / h, yhi / h);
 }
 
+static int g_map_clip;
+static float g_map_box[4];
+
+void d3d8_map_clip(int on, float x0, float y0, float x1, float y1)
+{
+	g_map_clip = on;
+	g_map_box[0] = x0;
+	g_map_box[1] = y0;
+	g_map_box[2] = x1;
+	g_map_box[3] = y1;
+}
+
+void d3d8_ui_target(float *w, float *h)
+{
+	ui_target_size(w, h);
+}
+
+/* An axis of the draw kept within lo..hi (game pixels). 0 if none is left. */
+static int map_clip_axis(GfxDraw *d, int i, float lo, float hi)
+{
+	float x0 = d->u.vp[i], w = d->u.vp[i + 2];
+	float k, l, r;
+
+	if (!(w > 0) || !d->vp[i + 2])
+		return 0;
+	k = (float)d->vp[i + 2] / w; /* target pixels per game pixel */
+	l = x0 > lo ? x0 : lo;
+	r = x0 + w < hi ? x0 + w : hi;
+	if (r - l < 0.5f)
+		return 0;
+	if (l == x0 && r == x0 + w)
+		return 1;
+	d->vp[i] = (uint32_t)((float)d->vp[i] + (l - x0) * k + 0.5f);
+	d->vp[i + 2] = (uint32_t)((r - l) * k + 0.5f);
+	if (!d->vp[i + 2])
+		return 0;
+	d->u.vp[i] = l;
+	d->u.vp[i + 2] = (float)d->vp[i + 2] / k;
+	g_u_mutated = 1;
+	if (d == &g_draw)
+		g_build_u_gen = 0;
+	return 1;
+}
+
 /* FFXI_DRAWLOG=<path>: while <path>.go exists, the next frame's draws are written to <path> (then
  * .go is removed): the game's return addresses on the guest stack, the texture, and the vertices'
  * box. For finding which of the game's code draws what. */
@@ -10517,6 +10561,10 @@ static void draw_packet(uint32_t prim, uint32_t count, uint32_t start,
 #endif
 		cap_draw(d, prim, count, first, nverts, up_data, up_stride);
 	g_u_mutated = 0;
+	if (g_map_clip && d->vs.rhw &&
+	    (!map_clip_axis(d, 0, g_map_box[0], g_map_box[2]) ||
+	     !map_clip_axis(d, 1, g_map_box[1], g_map_box[3])))
+		return; /* the map's, wholly outside its box */
 	if (d->vs.rhw &&
 	    (g_dev.rt == g_dev.backbuffer || menu_target(cur_rt()))) {
 		if (g_ui_squeezed) {

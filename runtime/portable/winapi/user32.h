@@ -90,3 +90,25 @@ extern void (*user32_resize_hook)(uint32_t hwnd, int width, int height);
  */
 #define USER32_MOUSE_GIVEN 8
 int user32_mouse_given(int i, float *fx, float *fy);
+/*
+ * Map Window (host/mapbox.c): the map's box, 0..1 of the window across and
+ * down, set at each of its draws. Over it the wheel zooms the map and a left
+ * drag moves it: the game gets neither.
+ */
+void user32_set_map_box(float x0, float y0, float x1, float y1);
+/*
+ * What the mouse did to the map since the last call, in fractions of the
+ * window: the zoom wanted (1 for none) and a drag of the map; with Shift held,
+ * the box's growth (1 for none) and a drag of the box, *placed once let go.
+ */
+struct user32_map_input {
+	float zoom, dx, dy;
+	float grow, mx, my;
+	int placed;
+};
+void user32_map_input(struct user32_map_input *in);
+/*
+ * Set by host/mapbox.c: 1 when a key (SDL scancode) pressed now closes the
+ * map in its box. The game gets Escape for it, which closes the map.
+ */
+extern int (*user32_map_closer)(int scancode, int mods);

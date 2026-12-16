@@ -43,6 +43,7 @@ Water page and no Display › FPS Counter row; Addons shows only with `--android
 | Frame rate | Display › [Performance] Frame Rate | | `--fps-divisor`, `--fps-limit` | | 30 (as shipped), 60 (default), 120, 144 or Uncapped (the last three only in game builds with frame sites in `recomp/meta/builds.json`, from `tools/version/frame_sites.py`; in others `--fps-divisor 0` is the game's own uncapped pacing, the world as fast as the frames). 60, 120 and 144 run uncapped held to that rate (60 only in those builds; in others it is the game's own pacing) (`--fps-limit n`; `FFXI_FPS_LIMIT=n` overrides); 30 does too where frames are timed to the display (`FFXI_DISPLAY_PACE`, [running.md](running.md#environment-variables)); uncapped keeps the world at its speed. `FFXI_VSYNC=0` lets it past the display. Behind another app, uncapped is held to 30 (`FFXI_BG_FPS`). The menus before the game keep the pace they have at 30 fps |
 | FPS counter | Display › [Performance] FPS Counter | `fps` | | | 1 shown |
 | GPU pick (Vulkan) | | | | | `FFXI_GPU` env |
+| Map | Display › [Map] Map | | | | Full Screen / Box; modern.cfg `map_window` (on, across, down, size). Box puts the map (Main menu › Map) in a square over the world. You walk and turn the camera with it open, your marker follows you, the wheel zooms it, a left drag moves it and M closes it. Shift+drag moves the box and Shift+wheel sizes it, kept at once; the first open in a run says so in the chat log. Only in game builds with map sites in `recomp/meta/builds.json`, from `tools/version/map_sites.py` (2026-11-02 so far); elsewhere the row is hidden |
 
 ## 2. Image quality and color
 
@@ -332,7 +333,8 @@ Config
     ├── Display
     │   ├── [Window] ........ Window Mode, Resolution
     │   ├── [Scaling] ....... UI Scale, Interface Shape, Background Resolution
-    │   └── [Performance] ... Frame Rate, FPS Counter
+    │   ├── [Performance] ... Frame Rate, FPS Counter
+    │   └── [Map] ........... Map
     ├── Graphics
     │   ├── [Quality] ....... Overall Quality, Renderer, Anti-Aliasing, Texture Filtering, Sharpening
     │   ├── [Upscaling] ..... Upscaling, Render Scale, Upscale Sharpening

@@ -187,6 +187,7 @@ void codesets_frame(void); /* runtime/portable/codesets.c */
 #include "ps2fix.h"
 #include "texload.h"
 #include "texcache.h"
+#include "mapbox.h"
 #ifdef FFXI_MOBILE
 #include <SDL3/SDL.h>
 #include "display_fit.h"
@@ -3272,6 +3273,7 @@ int main(int argc, char **argv)
 	ps2fix_setup();
 	texload_setup();
 	texcache_setup(data_dir);
+	mapbox_setup();
 #ifndef XI_HEADLESS_VK
 	/* The scene renderer bypasses the D3D8 draw calls we skip. */
 	scene_setup();

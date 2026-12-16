@@ -13,6 +13,7 @@
  * code. Messages posted from other guest threads go through a per-thread queue.
  */
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -199,6 +200,126 @@ static void view_unmap(const Wnd *w, float *x, float *y)
 {
 	*x = g_view_x + (*x + 0.5f) * g_view_w / (float)w->w;
 	*y = g_view_y + (*y + 0.5f) * g_view_h / (float)w->h;
+}
+
+/*
+ * Map Window. The box counts while the map was drawn in it lately: a closed
+ * map stops drawing, and the box goes with it.
+ */
+#define MAP_SHOWN_MS 250
+
+static struct {
+	float box[4];
+	uint64_t until;
+	struct user32_map_input in;
+	int press; /* 1 drags the map, 2 the box (Shift) */
+	float px, py; /* the press's last point, 0..1 */
+} g_map = { .in = { .zoom = 1.0f, .grow = 1.0f } };
+
+void user32_set_map_box(float x0, float y0, float x1, float y1)
+{
+	g_map.box[0] = x0;
+	g_map.box[1] = y0;
+	g_map.box[2] = x1;
+	g_map.box[3] = y1;
+	g_map.until = SDL_GetTicks() + MAP_SHOWN_MS;
+}
+
+void user32_map_input(struct user32_map_input *in)
+{
+	*in = g_map.in;
+	memset(&g_map.in, 0, sizeof(g_map.in));
+	g_map.in.zoom = 1.0f;
+	g_map.in.grow = 1.0f;
+}
+
+int (*user32_map_closer)(int scancode, int mods);
+
+/* The key that opened the map closes it too: the game gets Escape instead. */
+static int map_close_key(const SDL_Event *e)
+{
+	SDL_Event k;
+
+	if (e->type != SDL_EVENT_KEY_DOWN || !user32_map_closer ||
+	    SDL_GetTicks() >= g_map.until)
+		return 0;
+	if (e->key.repeat ||
+	    !user32_map_closer((int)e->key.scancode, (int)e->key.mod))
+		return 0;
+	k = *e;
+	k.key.scancode = SDL_SCANCODE_ESCAPE;
+	k.key.key = SDLK_ESCAPE;
+	k.key.mod = 0;
+	SDL_PushEvent(&k);
+	k.type = SDL_EVENT_KEY_UP;
+	k.key.down = false;
+	SDL_PushEvent(&k);
+	return 1;
+}
+
+static Wnd *wnd_of_sdl(SDL_WindowID id);
+
+/* The window point (x, y) as 0..1 of the client. 1 when it is in the box. */
+static int map_over(SDL_WindowID id, float x, float y, float *fx, float *fy)
+{
+	Wnd *w = wnd_of_sdl(id);
+
+	if (!w || w->w <= 0 || w->h <= 0)
+		return 0;
+	view_map(w, &x, &y);
+	*fx = (x + 0.5f) / (float)w->w;
+	*fy = (y + 0.5f) / (float)w->h;
+	return SDL_GetTicks() < g_map.until && *fx >= g_map.box[0] &&
+	       *fx < g_map.box[2] && *fy >= g_map.box[1] && *fy < g_map.box[3];
+}
+
+/* 1 for an SDL event the map's box takes from the game. */
+static int map_event(const SDL_Event *e)
+{
+	float fx, fy;
+
+	switch (e->type) {
+	case SDL_EVENT_MOUSE_WHEEL:
+		if (!map_over(e->wheel.windowID, e->wheel.mouse_x,
+			      e->wheel.mouse_y, &fx, &fy))
+			return 0;
+		if (SDL_GetModState() & SDL_KMOD_SHIFT)
+			g_map.in.grow *= powf(1.05f, e->wheel.y);
+		else
+			g_map.in.zoom *= powf(1.15f, e->wheel.y);
+		return 1;
+	case SDL_EVENT_MOUSE_BUTTON_DOWN:
+		if (e->button.button != SDL_BUTTON_LEFT ||
+		    !map_over(e->button.windowID, e->button.x, e->button.y, &fx,
+			      &fy))
+			return 0;
+		g_map.press = SDL_GetModState() & SDL_KMOD_SHIFT ? 2 : 1;
+		g_map.px = fx;
+		g_map.py = fy;
+		return 1;
+	case SDL_EVENT_MOUSE_MOTION:
+		if (!g_map.press)
+			return 0;
+		map_over(e->motion.windowID, e->motion.x, e->motion.y, &fx,
+			 &fy);
+		if (g_map.press == 2) {
+			g_map.in.mx += fx - g_map.px;
+			g_map.in.my += fy - g_map.py;
+		} else {
+			g_map.in.dx += fx - g_map.px;
+			g_map.in.dy += fy - g_map.py;
+		}
+		g_map.px = fx;
+		g_map.py = fy;
+		return 0;
+	case SDL_EVENT_MOUSE_BUTTON_UP:
+		if (e->button.button != SDL_BUTTON_LEFT || !g_map.press)
+			return 0;
+		g_map.in.placed |= g_map.press == 2;
+		g_map.press = 0;
+		return 1;
+	}
+	return 0;
 }
 
 /* The client point (*x, *y) made the one to give the game: unsqueezed across in a wider window, down
@@ -995,6 +1116,8 @@ static void pump(int force)
 		    user32_key_filter((int)e.key.scancode,
 				      e.type == SDL_EVENT_KEY_DOWN))
 			continue;
+		if (map_close_key(&e))
+			continue;
 		if (user32_event_hook && e.type != SDL_EVENT_MOUSE_BUTTON_UP &&
 		    e.type != SDL_EVENT_MOUSE_MOTION) {
 			int ww = 0, wh = 0;
@@ -1033,6 +1156,8 @@ static void pump(int force)
 			g_mouse_held = SDL_GetMouseState(NULL, NULL) != 0;
 			continue;
 		}
+		if (map_event(&e))
+			continue;
 		cmd_as_ctrl(&e);
 		if (!user32_event_hook && user32_game_event_hook &&
 		    user32_game_event_hook(&e))

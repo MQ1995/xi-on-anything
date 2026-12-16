@@ -328,6 +328,14 @@ struct D3d8UiSnap {
 	uint32_t vs, ps;
 };
 void d3d8_ui_snap(struct D3d8UiSnap *out);
+/*
+ * Map Window (host/mapbox.c): while on, the interface's draws are clipped to
+ * x0, y0 .. x1, y1, in the game's pixels of the target they go to. It is on
+ * around the game's draw of its map. d3d8_ui_target: that target's size.
+ */
+void d3d8_map_clip(int on, float x0, float y0, float x1, float y1);
+void d3d8_ui_target(float *w, float *h);
+
 #if defined(FFXI_WII) || defined(XI_WII_HOST_TEST)
 /*
  * The character shadow's render target: the one the game makes from the

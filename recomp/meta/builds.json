@@ -1913,7 +1913,14 @@
         "frame_view_get": "0x10021b70",
         "frame_view_dev": "0x1045781c",
         "frame_view_set": "0x1000bd50",
-        "frame_view_keep": "0x100150d0"
+        "frame_view_keep": "0x100150d0",
+        "map_draw": "0x101fbfb0",
+        "map_zoom": "0x101ef400",
+        "map_glide": "0x101f0f60",
+        "map_set_player": "0x101fa4b0",
+        "key_level": "0x1036f3d8",
+        "map_pan_key_x": "0x101f0c77",
+        "map_pan_key_y": "0x101f0c84"
       },
       "hooks": {
         "nameplate_scale": "0x100863d6",
@@ -2017,7 +2024,11 @@
         "dxt_encode_rgb": "0x102f42ab",
         "dxt_encode_bc2": "0x102f4dc4",
         "tex_normal_map": "0x1001e0a0",
-        "d3dx_load_surface": "0x102d3e98"
+        "d3dx_load_surface": "0x102d3e98",
+        "map_image": "0x101f01a0",
+        "map_limits": "0x101ef610",
+        "map_close": "0x101fba30",
+        "analog_key": "0x10124e00"
       },
       "modern": {
         "mgr": "0x106229f0",

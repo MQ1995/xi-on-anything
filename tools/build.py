@@ -428,6 +428,7 @@ HOST_BASE = ['runtime\\portable\\winapi\\user32.c', 'runtime\\portable\\winapi\\
              'runtime\\portable\\winapi\\input.c', 'runtime\\portable\\winapi\\dinput.c', 'runtime\\portable\\winapi\\ws2.c', 'host\\host64.c',
              'host\\signin\\lsb_login.c', 'host\\ui\\datui.c', 'host\\ui\\uidraw.c', 'host\\modern.c', 'host\\padmap.c', 'host\\cexi.c', 'host\\discord.c', 'host\\frame.c', 'host\\scene.c', 'host\\ps2fix.c', 'host\\texload.c', 'host\\texcache.c', 'host\\signin\\signin.c', 'host\\sewave.c', 'host\\ui\\ui_art.c', 'host\\ui\\vicons.c',
              'host\\signin\\keychain.c', 'host\\appdefaults.c', 'runtime\\portable\\sampler_win.c',
+             'host\\mapbox.c',
              'runtime\\portable\\geometry\\geometry_hooks.c',
              'host\\frametrace.c', 'host\\pace.c',
              'host\\kzpose.c', 'host\\kzpose_core.c', 'host\\kzpose_fast.c',
