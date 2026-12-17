@@ -52,6 +52,14 @@
 #define B_NUMBER 0x3A /* s16: from 1 */
 #define BUTTON_SIZE 0x60
 
+/* The window frame's sprites: one list, the item slots' boxes among them */
+#define F_SPRITES 0x08 /* +4 of it: a list like the window's elements */
+#define SPRITE_SIZE 0xE0
+#define S_NAME 0x32
+#define S_VERTICES 0x50 /* 4 of x, y, z, rhw, colour, u, v floats */
+#define S_VERTEX 0x1C
+#define S_RECT 0xC8 /* s16: top twice, bottom twice */
+
 #define NODE_NEXT 0x00
 #define NODE_ELEMENT 0x10
 
@@ -134,6 +142,96 @@ static void move_info(void)
 	guest_thiscall(FFXI_WRAP_LIST_REPOSITION, ctrl, 2, a);
 }
 
+static uint32_t game_new(uint32_t size)
+{
+	uint32_t a[1] = { size };
+
+	return guest_call(FFXI_GAME_NEW, 1, a);
+}
+
+static const char ITEM_SLOT[16] = "menu    itemslot";
+
+static float rdf(uint32_t a)
+{
+	uint32_t u = rd32(a);
+	float f;
+
+	memcpy(&f, &u, 4);
+	return f;
+}
+
+static void wrf(uint32_t a, float f)
+{
+	uint32_t u;
+
+	memcpy(&u, &f, 4);
+	wr32(a, u);
+}
+
+/*
+ * The empty box drawn under each row is a sprite of the window's frame,
+ * made from the layout for the game's rows. The frame is kept from one
+ * opening to the next, so the boxes given to rows after the tenth stay
+ * in it: they are made once, then placed again at each opening.
+ * Boxes past the rows are given no height.
+ */
+static void set_slots(uint32_t ctrl, int rows)
+{
+	uint32_t node = rd32(ctrl + W_ELEMENTS), frame = 0, list, el;
+	uint32_t slot[MOST_ROWS], tenth, ninth, box, a[1];
+	int count = 0, di, top, step;
+	char name[16];
+	float dy, y;
+
+	for (int n = 0; ok(node) && n < WALK_MOST && !frame; n++) {
+		el = rd32(node + NODE_ELEMENT);
+		node = rd32(node + NODE_NEXT);
+		if (ok(el) && s16(el + B_TYPE) == 0)
+			frame = el;
+	}
+	if (!frame || !ok(rd32(frame + F_SPRITES)))
+		return;
+	list = rd32(frame + F_SPRITES) + 4;
+	node = rd32(list);
+	for (int n = 0; ok(node) && n < WALK_MOST && count < MOST_ROWS; n++) {
+		el = rd32(node + NODE_ELEMENT);
+		node = rd32(node + NODE_NEXT);
+		if (ok(el) && xi_game_rd(el + S_NAME, name, sizeof(name)) &&
+		    !memcmp(name, ITEM_SLOT, sizeof(name)))
+			slot[count++] = el;
+	}
+	if (count < GAME_ROWS)
+		return;
+	tenth = slot[GAME_ROWS - 1];
+	ninth = slot[GAME_ROWS - 2];
+	dy = rdf(tenth + S_VERTICES + 4) - rdf(ninth + S_VERTICES + 4);
+	di = s16(tenth + S_RECT) - s16(ninth + S_RECT);
+	while (count < rows) {
+		box = game_new(SPRITE_SIZE);
+		if (!ok(box))
+			break;
+		for (int b = 0; b < SPRITE_SIZE; b += 4)
+			wr32(box + b, rd32(tenth + b));
+		a[0] = box;
+		guest_thiscall(FFXI_LIST_ADD_TAIL, list, 1, a);
+		slot[count++] = box;
+	}
+	for (int i = GAME_ROWS; i < count; i++) {
+		step = i + 1 - GAME_ROWS;
+		for (int v = 0; v < 4; v++) {
+			y = rdf(tenth + S_VERTICES + v * S_VERTEX + 4);
+			if (i >= rows)
+				y = rdf(tenth + S_VERTICES + 4);
+			wrf(slot[i] + S_VERTICES + v * S_VERTEX + 4,
+			    y + dy * step);
+		}
+		for (int b = 0; b < 8; b += 2) {
+			top = s16(tenth + S_RECT + (i >= rows ? 0 : b));
+			wr16(slot[i] + S_RECT + b, (uint16_t)(top + di * step));
+		}
+	}
+}
+
 /*
  * Buttons after the last, last, numbered on to rows: each a copy of its
  * record pitch further down. Returns how many were made.
@@ -150,8 +248,7 @@ static int add_rows(uint32_t ctrl, uint32_t last, int pitch, int rows)
 	if (!ok(record))
 		return 0;
 	for (int i = 1; number + i <= rows; i++) {
-		a[0] = BUTTON_SIZE;
-		button = guest_call(FFXI_GAME_NEW, 1, a);
+		button = game_new(BUTTON_SIZE);
 		if (!ok(button))
 			break;
 		a[0] = ctrl;
@@ -204,8 +301,12 @@ static void extend(uint32_t self, uint32_t ctrl, int rows)
 		buttons++;
 	}
 	if (!last || !first || !second || most != buttons ||
-	    buttons != GAME_ROWS || buttons >= rows)
+	    buttons != GAME_ROWS)
 		return;
+	if (buttons >= rows) {
+		set_slots(ctrl, GAME_ROWS); /* boxes left from more rows */
+		return;
+	}
 	pitch = s16(second + B_TOP) - s16(first + B_TOP);
 	if (pitch <= 0)
 		pitch = s16(self + L_PITCH);
@@ -226,6 +327,7 @@ static void extend(uint32_t self, uint32_t ctrl, int rows)
 	a[5] = 0;
 	a[6] = 0;
 	guest_thiscall(FFXI_LIST_RESIZE, ctrl, 7, a);
+	set_slots(ctrl, most + added);
 	a[0] = (uint32_t)(most + added);
 	guest_thiscall(FFXI_WRAP_LIST_SET_LINE, self, 1, a);
 	guest_thiscall(FFXI_LIST_CLIP, self, 0, NULL);
@@ -257,17 +359,19 @@ static void keep_rows(uint32_t self, uint32_t ctrl)
 static void wrap_init(Guest *g)
 {
 	uint32_t self = g->ecx, ctrl = rd32(self + L_WINDOW), by;
-	int k = ok(ctrl) ? kind(ctrl) : 0;
+	int k = ok(ctrl) ? kind(ctrl) : 0, rows = GAME_ROWS;
 
-	if (k == 2 && g_rows > GAME_ROWS) {
-		extend(self, ctrl, g_rows);
-	} else if (k == 1 && g_rows > GAME_ROWS) {
+	if (k == 2) {
+		rows = g_rows;
+	} else if (k == 1) {
 		by = rd32(self + L_CONTROLLER);
 		if (ok(by) && (by == rd32(FFXI_ITEM_CTRL_LIST) ||
 			       by == rd32(FFXI_ITEM_CTRL_MOVE) ||
 			       rd32(self + L_CONTAINER)))
-			extend(self, ctrl, g_rows);
+			rows = g_rows;
 	}
+	if (k)
+		extend(self, ctrl, rows);
 	if (k)
 		keep_rows(self, ctrl);
 	rt_orig_list_init(g);
