@@ -36,6 +36,7 @@ recomp/meta/builds.json.
 import argparse
 import bisect
 import collections
+import hashlib
 import json
 import multiprocessing
 import os
@@ -446,6 +447,19 @@ def main():
                          'CPU, up to 8; 1 = in this process)')
     args = ap.parse_args()
 
+    key = translation_key(args)
+    stamp = os.path.join(args.out, '.translation-key')
+    if key and os.path.exists(os.path.join(args.out, 'funcs.h')):
+        try:
+            with open(stamp, encoding='utf-8') as f:
+                if f.read() == key:
+                    print(f'translation unchanged: kept {args.out}')
+                    return
+        except OSError:
+            pass
+    if os.path.exists(stamp):
+        os.remove(stamp)
+
     prog, patched = setup(args)
 
     if args.all:
@@ -607,6 +621,52 @@ def main():
         print('unimplemented instructions: %d' % total)
         for k, v in unimpl.most_common(40):
             print('  %7d  %s' % (v, k))
+    if key:
+        with open(stamp, 'w', encoding='utf-8') as f:
+            f.write(key)
+
+
+def translation_key(args):
+    """A hash of everything the translation reads, or None if not known.
+
+    The game's DLLs rarely change between builds, but translating them
+    takes minutes. An output with the same key is kept as it is.
+    """
+    if not args.retail:
+        return None  # read from the registry: not known here
+    h = hashlib.sha256()
+
+    def add(data):
+        h.update(len(data).to_bytes(8, 'little'))
+        h.update(data)
+
+    skip = {'--jobs', '--stats'}
+    argv = sys.argv[1:]
+    for i, a in enumerate(argv):
+        if a in skip or (i and argv[i - 1] in skip) or a.startswith('--jobs='):
+            continue
+        add(a.encode())
+    for path in (args.meta, args.image, args.retail, args.patches):
+        if path:
+            with open(path, 'rb') as f:
+                add(f.read())
+    here = os.path.dirname(os.path.abspath(__file__))
+    for root, dirs, files in os.walk(here):
+        dirs[:] = sorted(d for d in dirs if d != '__pycache__')
+        for name in sorted(files):
+            if name.endswith('.pyc'):
+                continue
+            path = os.path.join(root, name)
+            add(os.path.relpath(path, here).encode())
+            with open(path, 'rb') as f:
+                add(f.read())
+    for k in sorted(os.environ):
+        if k.startswith('XI_'):
+            add(f'{k}={os.environ[k]}'.encode())
+    add(sys.version.encode())
+    add(capstone.__version__.encode())
+    add(pefile.__version__.encode())
+    return h.hexdigest()
 
 
 def translate_one(prog, patched, e):
