@@ -9494,8 +9494,16 @@ static void scene_note(GfxDraw *d)
          * nameplates and floating text there, blended, before it draws the scene onto the back buffer;
          * the effects go under them, not over. (Not the probe's own screen-space quads there, which
          * are opaque - and textured, some frames.) */
+		/*
+		 * In the scene's own target the nameplates test depth. A
+		 * blended screen-space quad that does not comes in the middle
+		 * of the world now and then. Ending the scene there left the
+		 * rest of the world unfogged for those frames, and the water,
+		 * walls and decorations flickered with it.
+		 */
 		else if (d->vs.rhw && c == g_scene.rt &&
-			 (g_dev.rt == g_dev.backbuffer || d->pipe.blend))
+			 (g_dev.rt == g_dev.backbuffer ||
+			  (d->pipe.blend && d->depth.zenable)))
 			scene_finish("interface");
 		/*
 		 * Effects over the world (flames, glows, spells): blended, no
