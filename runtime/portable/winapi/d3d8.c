@@ -9201,6 +9201,13 @@ static struct {
 		st_game_shadows;
 	GfxScene wcam; /* the scene renderer's camera this scene (d3d8_world_scene): the stand-in when the game gave none */
 	GfxTex *wcam_rt; /* the target it drew into (NULL: none this scene) */
+	/*
+	 * The frame wcam was taken in. The frame's first walk sets it, and
+	 * the zone's walk if it came later. The characters are drawn in
+	 * batches after the zone, each with its own fog. Taking the last
+	 * walk's made the effects' fog jump between them from frame to frame.
+	 */
+	uint32_t wcam_frame;
 	/* the trace (scene_trace): what each of the last frames did with the world's scene */
 	uint32_t frame, tr_late, tr_draws, tr_targets;
 	char tr_why;
@@ -12677,7 +12684,8 @@ GfxBuf *d3d8_world_ibuf(uint32_t iface, uint32_t *size, uint32_t *index_size)
  * Only a stand-in: taken over the game's camera whenever this drew first, the effects' camera and fog changed with the
  * order of the frame's draws, from frame to frame - a strobe. */
 void d3d8_world_scene(const float view[16], const float proj[16],
-		      const uint32_t vp[6], uint32_t zone_items)
+		      const uint32_t vp[6], uint32_t zone_items,
+		      const float *zone_fog)
 {
 	d3dw_sync_at(
 		"d3d8_world_scene"); /* (the device's state is the worker's while it runs) */
@@ -12710,6 +12718,9 @@ void d3d8_world_scene(const float view[16], const float proj[16],
 	if (g_scene.done)
 		return;
 	g_scene.draws++;
+	if (g_scene.wcam_rt == c && g_scene.wcam_frame == g_scene.frame &&
+	    !zone_fog)
+		return;
 	const uint32_t *rs = g_dev.cur.rs;
 	GfxScene *w = &g_scene.wcam;
 	memcpy(w->proj, proj, 64);
@@ -12719,7 +12730,15 @@ void d3d8_world_scene(const float view[16], const float proj[16],
 	color4(w->fogcolor, rs[34]);
 	w->fog[0] = u2f(rs[36]), w->fog[1] = u2f(rs[37]),
 	w->fog[2] = rs[28] ? 1.0f : 0.0f;
+	/* the device's fog is what the last draw left, not the zone's */
+	if (zone_fog) {
+		w->fog[0] = zone_fog[0];
+		w->fog[1] = zone_fog[1];
+		w->fog[2] = 1.0f;
+		memcpy(w->fogcolor, zone_fog + 2, 12);
+	}
 	g_scene.wcam_rt = c;
+	g_scene.wcam_frame = g_scene.frame;
 }
 
 int d3d8_world_begin(uint32_t vp[6], uint32_t game_vp[6])
