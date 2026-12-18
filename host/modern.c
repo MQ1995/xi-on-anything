@@ -251,6 +251,11 @@ static int g_own_shadows =
 	-1; /* the player's Config > Shadows while host64 holds it at Off (game_shadows_follow) */
 static int g_fx_touched, g_host_touched;
 /*
+ * Config > Interface > Interface Art (modern.cfg new_art). Off draws the
+ * game's own letters, status icons and fonts in place of ours.
+ */
+static int g_new_art = 1;
+/*
  * Config's sound effect and music volumes (ids 9 and 10, 0..100) for every
  * character, from modern.cfg (effects_volume, music_volume). -1: each
  * character keeps its own (volume_follow).
@@ -725,6 +730,8 @@ static float get(const Row *r)
 		return (float)user32_cmd_as_ctrl();
 	if (!strcmp(r->key, "@hires_glyphs"))
 		return (float)d3d8_hires_glyphs();
+	if (!strcmp(r->key, "@new_art"))
+		return (float)g_new_art;
 	if (!strcmp(r->key, "@addon"))
 		return g_addons && g_addon_top + (r - ADDON_ROWS) < g_addon_n ?
 			       (float)g_addons->get(g_addon_top +
@@ -824,6 +831,11 @@ static void set(const Row *r, float v)
 		g_host_touched = 1;
 	} else if (!strcmp(r->key, "@hires_glyphs")) {
 		d3d8_set_hires_glyphs(v != 0.0f);
+		g_host_touched = 1;
+	} else if (!strcmp(r->key, "@new_art")) {
+		g_new_art = v != 0.0f;
+		d3d8_set_new_art(g_new_art);
+		d3d8_set_hires_glyphs(g_new_art);
 		g_host_touched = 1;
 	} else if (!strcmp(r->key, "@addon")) {
 		int i = g_addon_top + (int)(r - ADDON_ROWS);
@@ -1686,6 +1698,15 @@ static const Row INTERFACE_ROWS[] = {
 	  0,
 	  "Alter Ego Points in the main menu's Status." },
 	HEADER_ROW("Text"),
+	{ "Interface Art",
+	  "@new_art",
+	  CHOICE,
+	  2,
+	  { "Game", "Redrawn" },
+	  { 0, 1 },
+	  0,
+	  0,
+	  "Redrawn: sharp letters, vector status icons and fonts. Game: the game's own." },
 	{ "High Res Glyphs",
 	  "@hires_glyphs",
 	  CHOICE,
@@ -1882,6 +1903,7 @@ static void save(void)
 				fprintf(f, "game_shadows=%d\n", g_own_shadows);
 			fprintf(f, "cmd_ctrl=%d\n", user32_cmd_as_ctrl());
 			fprintf(f, "hires_glyphs=%d\n", d3d8_hires_glyphs());
+			fprintf(f, "new_art=%d\n", g_new_art);
 			fprintf(f, "addon_scale=%g\n", (double)g_addon_px);
 			if (g_ui_scale > 0.0f)
 				fprintf(f, "ui_scale=%g\n", (double)g_ui_scale);
@@ -5891,6 +5913,22 @@ void modern_frame(void)
 #endif
 }
 
+int modern_new_art(const char *data_dir)
+{
+	char dir[1024], path[1100], buf[16];
+
+	if (data_dir) {
+		SDL_strlcpy(dir, data_dir, sizeof(dir));
+	} else {
+		char *pref = SDL_GetPrefPath(XI_PREF_ORG, XI_PREF_APP);
+
+		SDL_strlcpy(dir, pref ? pref : "", sizeof(dir));
+		SDL_free(pref);
+	}
+	join(dir, "modern.cfg", path, sizeof(path));
+	return !cfg_value(path, "new_art", buf, sizeof(buf)) || atoi(buf) != 0;
+}
+
 void modern_init(const ModernSetup *setup)
 {
 	g_setup = *setup;
@@ -5963,6 +6001,10 @@ void modern_init(const ModernSetup *setup)
 	if (cfg_value(path, "hires_glyphs", buf, sizeof(buf)) &&
 	    !getenv("FFXI_HIRES_GLYPHS"))
 		d3d8_set_hires_glyphs(atoi(buf) != 0);
+	g_new_art = modern_new_art(g_data_dir);
+	d3d8_set_new_art(g_new_art);
+	if (!g_new_art)
+		d3d8_set_hires_glyphs(0);
 	if (cfg_value(path, "addon_scale", buf, sizeof buf)) {
 		float v = strtof(buf, NULL);
 		if (v >= 0.5f && v <= 4.0f)

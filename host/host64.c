@@ -2854,7 +2854,9 @@ int main(int argc, char **argv)
 		/* an app bundle's first-run defaults (appdefaults.h) */
 		su.default_mode = -1, su.default_space = -1;
 		su.user_dir = user_dir;
-		su.textures = bundled_tex[0] ? bundled_tex : NULL;
+		su.textures = bundled_tex[0] && modern_new_art(data_dir) ?
+				      bundled_tex :
+				      NULL;
 		su.loader_version = lsb.version;
 		if (app_default("FFXIFullscreenSpace", app_val, sizeof app_val))
 			su.default_space = atoi(app_val) != 0;
@@ -3181,10 +3183,10 @@ int main(int argc, char **argv)
 			if (plat_stat(def, &st))
 				packs[npacks++] = def;
 		}
-		if (bundled_tex[0] && npacks < sizeof packs / sizeof *packs)
-			packs[npacks++] = bundled_tex;
 		for (unsigned i = 0; i < npacks; ++i)
 			d3d8_texture_pack(packs[i]);
+		if (bundled_tex[0])
+			d3d8_texture_pack_own(bundled_tex);
 	}
 	{
 		/*

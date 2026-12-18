@@ -64,6 +64,13 @@ uint32_t d3d8_capture_result(uint32_t *w, uint32_t *h, uint32_t *format,
 /* Adds a texture pack: <dir>/<hash>_<w>x<h>.dds replacements for the game's textures (see d3d8.c,
  * tools/make_texpack.py). Before the device is created. */
 void d3d8_texture_pack(const char *dir);
+/* The same for XI on Anything's own pack, which Interface Art can leave out. */
+void d3d8_texture_pack_own(const char *dir);
+/*
+ * Interface Art: our own pack's entries and the texture source drawn (1), or
+ * the game's own images (0). Takes at each texture's next draw.
+ */
+void d3d8_set_new_art(int on);
 /* A texture source: replacements drawn at run time. fn sees the first level of each texture of 64x64
  * or less as the game uploads it (w x h, D3DFORMAT format, rows pitch bytes apart) and returns a
  * malloc'd A8R8G8B8 image *size x *size (a power of two) to draw with instead, or NULL. It is asked
