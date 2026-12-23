@@ -181,6 +181,8 @@ const SECTIONS = [
     mc("Nameplate shape", "nameplates", 1, { hint: "Fixed keeps names over heads their 4:3 shape in a wide window; Stretched widens them as the game does.", ...opt([1, "Fixed"], [0, "Stretched"]) }),
     mc("Nameplate size", "nameplate_scale", 1, { hint: "How large the names over heads are.", pair: true, ...slider(0.5, 2) }),
     mc("High res glyphs", "hires_glyphs", 1, { hint: "The menus' and nameplates' letters redrawn to stay sharp at any menu size. Off: the game's own.", ...opt([1, "On"], [0, "Off"]) }),
+    mc("Font textures", "font_textures", 1, { hint: "The game's text drawn from larger font images. Off: the game's own.", ...opt([1, "On"], [0, "Off"]) }),
+    mc("Vector status icons", "vector_icons", 1, { hint: "Buff and debuff icons redrawn to stay sharp at any menu size. Off: the game's own.", ...opt([1, "On"], [0, "Off"]) }),
     mc("Addon scale", "addon_scale", 1, { hint: "How large addons draw, apart from the menu size.", ...slider(0.5, 3) }),
     ...(SET_MAC ? [mc("Command key", "cmd_ctrl", 0, { hint: "Ctrl makes Command the game's Ctrl key, for keyboards without a right Ctrl.", ...opt([0, "Command"], [1, "Ctrl"]) })] : []),
   ] },

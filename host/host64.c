@@ -2854,7 +2854,7 @@ int main(int argc, char **argv)
 		/* an app bundle's first-run defaults (appdefaults.h) */
 		su.default_mode = -1, su.default_space = -1;
 		su.user_dir = user_dir;
-		su.textures = bundled_tex[0] && modern_new_art(data_dir) ?
+		su.textures = bundled_tex[0] && modern_font_textures(data_dir) ?
 				      bundled_tex :
 				      NULL;
 		su.loader_version = lsb.version;

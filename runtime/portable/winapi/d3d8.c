@@ -1511,7 +1511,6 @@ void d3d8_set_texture_source(D3d8TextureSource fn)
 	g_source = fn;
 }
 
-
 /* An A8R8G8B8 image n x n (n a power of two) with its mipmaps, each the average of the four texels
  * above it weighted by their alpha, so transparent texels do not darken the edges. */
 static GfxTex *source_texture(uint8_t *px, uint32_t n)
@@ -1577,10 +1576,10 @@ static GfxTex *source_texture(uint8_t *px, uint32_t n)
 static int g_hires_glyphs = -1;
 static uint32_t g_pack_gen = 1;
 /*
- * Interface Art (Interface, modern.cfg new_art): off, our own pack's entries
- * and the texture source are left out, and the game's own images drawn.
+ * Font Textures and Vector Status Icons (Interface, modern.cfg font_textures
+ * and vector_icons). Off, the game's own images are drawn.
  */
-static int g_new_art = 1;
+static int g_font_textures = 1, g_vector_icons = 1;
 
 void d3d8_set_hires_glyphs(int on)
 {
@@ -1600,15 +1599,35 @@ int d3d8_hires_glyphs(void)
 	return g_hires_glyphs;
 }
 
-void d3d8_set_new_art(int on)
+void d3d8_set_font_textures(int on)
 {
 	on = on != 0;
-	if (on == g_new_art)
+	if (on != g_font_textures) {
+		UI_FLUSH(D3D8_UB_STATE);
+		PB_FLUSH();
+		g_font_textures = on, ++g_pack_gen;
+	}
+}
+
+int d3d8_font_textures(void)
+{
+	return g_font_textures;
+}
+
+int d3d8_vector_icons(void)
+{
+	return g_vector_icons;
+}
+
+void d3d8_set_vector_icons(int on)
+{
+	on = on != 0;
+	if (on == g_vector_icons)
 		return;
-	d3dw_sync_at("d3d8_set_new_art");
+	d3dw_sync_at("d3d8_set_vector_icons");
 	UI_FLUSH(D3D8_UB_STATE);
 	PB_FLUSH();
-	g_new_art = on, ++g_pack_gen;
+	g_vector_icons = on, ++g_pack_gen;
 	/*
 	 * The source's replacements are picked as a texture goes up, so the
 	 * small ones go up again at their next draw.
@@ -1643,7 +1662,8 @@ static PackEntry *pack_pick(uint64_t hash, uint32_t w, uint32_t h)
 		PackEntry *e = &g_pack[n % g_npack];
 
 		if ((n < g_npack) != (e->sdf != 0) || (e->sdf && !sdf_ok) ||
-		    (e->hires && !hires) || (e->own && !g_new_art))
+		    (e->hires && !hires) ||
+		    (e->own && !e->hires && !g_font_textures))
 			continue;
 		if (e->hash != hash || e->w != w || e->h != h)
 			continue;
@@ -1682,7 +1702,7 @@ static GfxTex *texture_replacement(Obj *t, const Obj *level0, uint32_t *pad,
 	if (g_texlog < 0)
 		g_texlog = getenv("FFXI_TEXLOG") &&
 			   getenv("FFXI_TEXLOG")[0] == '1';
-	int sourced = g_source && g_new_art && t->width <= SOURCE_MAX &&
+	int sourced = g_source && g_vector_icons && t->width <= SOURCE_MAX &&
 		      t->height <= SOURCE_MAX;
 	if (t->kind != O_TEXTURE || (!g_npack && !g_texlog && !sourced))
 		return NULL;

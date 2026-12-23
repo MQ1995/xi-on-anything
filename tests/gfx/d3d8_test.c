@@ -444,6 +444,131 @@ static void test_texture_pack(void)
 	call(tex, D_Release, 0);
 }
 
+/* Draws a 4x4 texture filled with one colour, and returns the pixel shown. */
+static uint32_t shown_for(uint32_t tex, const uint8_t *block)
+{
+	uint32_t lr = galloc(8);
+
+	call(tex, T_LockRect, 4, 0, lr, 0, 0);
+	memcpy(GUEST_PTR(rd32(lr + 4)), block, 8);
+	call(tex, T_UnlockRect, 1, 0);
+	clear(0xFF000000u);
+	draw_textured_quad(tex);
+	return pixel(8, 8);
+}
+
+static uint32_t redraw(uint32_t tex)
+{
+	clear(0xFF000000u);
+	draw_textured_quad(tex);
+	return pixel(8, 8);
+}
+
+/* Writes a green 4x4 pack entry for the texture that holds block. */
+static void write_entry(const char *dir, const uint8_t *block,
+			const char *suffix)
+{
+	uint8_t dds[128 + 8] = { 'D', 'D', 'S', ' ', 124 };
+	uint64_t hash = 0xcbf29ce484222325ull;
+	char path[256];
+	FILE *f;
+
+	for (int i = 0; i < 8; ++i)
+		hash = (hash ^ block[i]) * 0x100000001b3ull;
+	snprintf(path, sizeof(path), "%s/%016llx_4x4%s.dds", dir,
+		 (unsigned long long)hash, suffix);
+	dds[12] = 4;
+	dds[16] = 4;
+	dds[28] = 1;
+	dds[76] = 32;
+	dds[80] = 4;
+	memcpy(dds + 84, "DXT1", 4);
+	dxt1_block(dds + 128, 0x07E0);
+	f = fopen(path, "wb");
+	CHECK(f && fwrite(dds, 1, sizeof(dds), f) == sizeof(dds),
+	      "cannot write %s", path);
+	if (f)
+		fclose(f);
+}
+
+static uint8_t g_icon[8];
+
+static uint8_t *green_icon(uint32_t w, uint32_t h, uint32_t format,
+			   const uint8_t *level0, uint32_t pitch,
+			   uint32_t *size)
+{
+	static const uint8_t GREEN[4] = { 0, 255, 0, 255 };
+	uint8_t *px;
+
+	(void)format;
+	(void)pitch;
+	if (w != 4 || h != 4 || memcmp(level0, g_icon, 8))
+		return NULL;
+	px = malloc(64);
+	for (int i = 0; px && i < 64; ++i)
+		px[i] = GREEN[i % 4];
+	*size = 4;
+	return px;
+}
+
+static void art_switch(int which, int on)
+{
+	if (which == 0)
+		d3d8_set_hires_glyphs(on);
+	else if (which == 1)
+		d3d8_set_font_textures(on);
+	else
+		d3d8_set_vector_icons(on);
+}
+
+/*
+ * High Res Glyphs, Font Textures and Vector Status Icons each switch their
+ * own replacements and leave the others alone.
+ */
+static void test_art_switches(void)
+{
+	static const uint32_t OWN[3] = { 0xFF00FF, 0xFFFF00, 0x00FFFF };
+	static const char *const NAME[3] = { "glyphs", "fonts", "icons" };
+	const char *dir = "build/d3d8test/own";
+	uint8_t block[3][8];
+	uint32_t tex[3];
+
+	dxt1_block(block[0], 0xF81F);
+	dxt1_block(block[1], 0xFFE0);
+	dxt1_block(block[2], 0x07FF);
+	memcpy(g_icon, block[2], 8);
+	plat_mkdir("build/d3d8test");
+	plat_mkdir(dir);
+	write_entry(dir, block[0], "_hr");
+	write_entry(dir, block[1], "");
+	d3d8_texture_pack_own(dir);
+	d3d8_set_texture_source(green_icon);
+	for (int i = 0; i < 3; ++i) {
+		call(g_dev, D_CreateTexture, 7, 4, 4, 1, 0, 0x31545844u, 1,
+		     g_out);
+		tex[i] = rd32(g_out);
+		CHECK(shown_for(tex[i], block[i]) == 0x00FF00,
+		      "art switches: %s replaced at first", NAME[i]);
+	}
+	for (int off = 0; off < 3; ++off) {
+		art_switch(off, 0);
+		for (int i = 0; i < 3; ++i) {
+			uint32_t want = i == off ? OWN[i] : 0x00FF00;
+			uint32_t got = redraw(tex[i]);
+
+			CHECK(got == want, "art switches: %s off, %s: %06x",
+			      NAME[off], NAME[i], got);
+		}
+		art_switch(off, 1);
+		CHECK(redraw(tex[off]) == 0x00FF00, "art switches: %s on again",
+		      NAME[off]);
+	}
+	d3d8_set_texture_source(NULL);
+	call(g_dev, D_SetTexture, 2, 0, 0);
+	for (int i = 0; i < 3; ++i)
+		call(tex[i], D_Release, 0);
+}
+
 /* A D3DSBT_ALL block made before a transform is first set holds that transform's default: applied
  * after the game sets it, it puts identity back (state_copy stops at the highest transform ever set;
  * a new block starts as the device is past it, not as calloc left it) */
@@ -1262,6 +1387,7 @@ int main(void)
 	test_declaration();
 	test_copyrects();
 	test_texture_pack();
+	test_art_switches();
 	test_state_blocks();
 	test_fade_scissor_up();
 	test_water_layers(1);
