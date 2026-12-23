@@ -9476,6 +9476,18 @@ static void scene_finish(const char *why)
 		memcpy(sc->fog, g_scene.wcam.fog, sizeof sc->fog);
 		g_scene.cam_rank = 1;
 	}
+	/*
+	 * The fog comes from the zone, as the scene renderer drew it, whichever
+	 * of the game's draws gave the camera. Which draw that is depends on
+	 * the view, and each has its own fog range.
+	 */
+	if (g_scene.draws && !g_scene.done && g_scene.cam_rank &&
+	    g_scene.wcam_rt && g_scene.wcam_rt == g_scene.rt) {
+		GfxScene *sc = &g_scene.s;
+
+		memcpy(sc->fogcolor, g_scene.wcam.fogcolor, 16);
+		memcpy(sc->fog, g_scene.wcam.fog, sizeof(sc->fog));
+	}
 	/* a camera from this scene's own draws (cam_rank), not one kept from an earlier scene: first person by day
      * finds none, and the effects ran on the last third-person view for as long as it lasted (#106) */
 	if (g_scene.draws && !g_scene.done && g_scene.cam_rank &&
