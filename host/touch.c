@@ -14,6 +14,8 @@
  *   - Face buttons (PlayStation shapes, like FFXI's console pads), D-pad,
  *     L1/R1, L2/R2 (the macro palette), SELECT and START.
  *   - A quick tap off the controls clicks there, for menus and targets.
+ *   - A quick sideways flick off the controls is a swipe. It goes to the
+ *     event bus as "swipe", x 1 for right and -1 for left, for mods.
  *
  * The controls show from the start, since the sign-in screen reads a pad
  * too. While shown, our pad is the game's first pad (input_prefer_pad).
@@ -48,6 +50,7 @@
 #include "gwin.h"
 #include "../runtime/portable/winapi/input.h"
 #include "modern.h"
+#include "svc/events.h"
 
 void touch_init(void);
 void touch_frame(int in_game);
@@ -66,6 +69,8 @@ enum {
 	SWIPE_NS = 800000000,
 	TAP_NS = 250000000, /* a tap lifts within this */
 	TAP_MOVE = 10, /* and moves less than this many points */
+	FLICK_NS = 300000000, /* a swipe lifts within this */
+	FLICK = 80, /* and moves at least this many points across */
 	KEY_MS = 80,
 	CLICK_MS = 50,
 	STICK = 58, /* the left stick's base, radius in points */
@@ -134,6 +139,7 @@ static float g_scale =
 	1.0f; /* window units per point (Android: density, iOS: 1) */
 static float g_stick_x, g_stick_y; /* the stick's resting place */
 static int g_editing; /* the layout is being edited (the toggle held) */
+static int g_swipe; /* a swipe for the game's frame to raise: 1, -1 or 0 */
 static int g_group; /* the group add() puts controls in */
 static float g_off[G_COUNT]
 		  [2]; /* each group's offset, as a fraction of the safe area */
@@ -868,6 +874,10 @@ static void finger_up(const SDL_TouchFingerEvent *e, Finger *f, float x,
 		 fabsf(y - f->y0) < TAP_MOVE)
 		click(e->windowID, x,
 		      y); /* a tap on the game: its menus, its targets */
+	else if (f->what == C_LOOK && e->timestamp - f->t0 < FLICK_NS &&
+		 fabsf(x - f->x0) >= FLICK &&
+		 fabsf(x - f->x0) > 2 * fabsf(y - f->y0))
+		g_swipe = x > f->x0 ? 1 : -1;
 	memset(f, 0, sizeof *f);
 	sticks();
 }
@@ -1126,9 +1136,19 @@ static void refresh(SDL_Window *win)
  * Called each frame from host64's present hook. Draws every frame and
  * lays out again twice a second, since the window may have turned.
  */
+/* A swipe to the mods, on the game's thread. */
+static void raise_swipe(int dir)
+{
+	struct xi_event e = { .name = "swipe", .x = dir };
+
+	if (xi_any_listens("swipe"))
+		xi_raise(&e);
+}
+
 void touch_frame(int in_game)
 {
 	static int frames;
+	int swipe;
 	(void)in_game;
 	SDL_AddAtomicInt(&g_frames, 1);
 	if (!g_lock)
@@ -1138,7 +1158,11 @@ void touch_frame(int in_game)
 		refresh(SDL_GetKeyboardFocus());
 	else
 		draw();
+	swipe = g_swipe;
+	g_swipe = 0;
 	SDL_UnlockMutex(g_lock);
+	if (swipe)
+		raise_swipe(swipe);
 #ifdef FFXI_IOS
 	if (frames % 600 ==
 	    0) /* log guest memory vs the 2 GB window (gwin.c) */
