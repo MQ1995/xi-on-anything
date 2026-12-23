@@ -2403,8 +2403,16 @@ static void flush(void)
 	if (have_chars && cf.nitem)
 		gfx_chars_draw(
 			&cf); /* characters after the zone, as the game does */
-	if (total || (have_chars && cf.nitem))
-		d3d8_world_scene(f_view, f_proj, vp, total);
+	/* the effects' scene: the game's draws in view */
+	if (total && g_npicks) {
+		float zone_fog[5];
+
+		memcpy(zone_fog, g_inst[0].fog, 8);
+		memcpy(zone_fog + 2, g_inst[0].fog_col, 12);
+		d3d8_world_scene(f_view, f_proj, vp, total, zone_fog);
+	} else if (total || (have_chars && cf.nitem)) {
+		d3d8_world_scene(f_view, f_proj, vp, total, NULL);
+	}
 	++g_count.flushes;
 done:
 	/*
