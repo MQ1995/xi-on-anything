@@ -504,13 +504,16 @@ async fn install_from_url(app: AppHandle, id: String, url: String) -> Result<Str
         let _awake = Awake::new();
         #[cfg(target_os = "android")]
         let mut shown = std::time::Instant::now() - std::time::Duration::from_secs(5);
+        let mut throttle = installer::Throttle::default();
         let mut report = |p: installer::Progress| {
             #[cfg(target_os = "android")]
             if shown.elapsed() >= std::time::Duration::from_secs(1) {
                 shown = std::time::Instant::now();
                 android_game::install_progress(&p.label, &p.detail, p.fraction.unwrap_or(-1.0));
             }
-            let _ = app.emit("install-progress", serde_json::json!({ "id": id, "progress": p }));
+            if throttle.due(&p) {
+                let _ = app.emit("install-progress", serde_json::json!({ "id": id, "progress": p }));
+            }
         };
         installs::from_url(&url, &dest, &mut report).map(|p| p.to_string_lossy().into_owned())
     })
@@ -542,11 +545,15 @@ async fn install_horizon(app: AppHandle, id: String) -> Result<serde_json::Value
         let _awake = Awake::new();
         #[cfg(target_os = "android")]
         let mut shown = std::time::Instant::now() - std::time::Duration::from_secs(5);
+        let mut throttle = installer::Throttle::default();
         let mut report = |p: installer::Progress| {
             #[cfg(target_os = "android")]
             if shown.elapsed() >= std::time::Duration::from_secs(1) {
                 shown = std::time::Instant::now();
                 android_game::install_progress(&p.label, &p.detail, p.fraction.unwrap_or(-1.0));
+            }
+            if !throttle.due(&p) {
+                return;
             }
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let _ = app.emit("install-progress", serde_json::json!({ "id": id, "progress": p }));
@@ -607,11 +614,15 @@ async fn server_job<T: Send + 'static>(
         let _awake = Awake::new();
         #[cfg(target_os = "android")]
         let mut shown = std::time::Instant::now() - std::time::Duration::from_secs(5);
+        let mut throttle = installer::Throttle::default();
         let mut report = |p: installer::Progress| {
             #[cfg(target_os = "android")]
             if shown.elapsed() >= std::time::Duration::from_secs(1) {
                 shown = std::time::Instant::now();
                 android_game::install_progress(&p.label, &p.detail, p.fraction.unwrap_or(-1.0));
+            }
+            if !throttle.due(&p) {
+                return;
             }
             #[cfg(any(target_os = "android", target_os = "ios"))]
             let _ = app2.emit("install-progress", serde_json::json!({ "id": id, "progress": p }));
@@ -834,6 +845,7 @@ async fn install_game(app: AppHandle, from: Option<String>) -> Result<GameInstal
         let run = || -> Result<GameInstalled, String> {
         #[cfg(target_os = "android")]
         let mut shown = std::time::Instant::now() - std::time::Duration::from_secs(5);
+        let mut throttle = installer::Throttle::default();
         let mut report = |p: installer::Progress| {
             #[cfg(target_os = "android")]
             if shown.elapsed() >= std::time::Duration::from_secs(1) {
@@ -841,7 +853,9 @@ async fn install_game(app: AppHandle, from: Option<String>) -> Result<GameInstal
                 let text = if p.detail.is_empty() { format!("Step {} of {}", p.step, p.steps) } else { p.detail.clone() };
                 android_game::install_progress(&p.label, &text, p.fraction.unwrap_or(-1.0));
             }
-            let _ = app.emit("game-files-progress", p);
+            if throttle.due(&p) {
+                let _ = app.emit("game-files-progress", p);
+            }
         };
         let (first, step, steps, downloaded) = match from.filter(|f| !f.is_empty()) {
             Some(dir) => {
